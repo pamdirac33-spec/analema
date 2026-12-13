@@ -27,6 +27,16 @@ st.set_page_config(
 )
 
 meses_es = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+DIAS_CLAVE_LINEAS = {
+    80: ("Spring Equinox", "green"),
+    172: ("Summer Solstice", "red"),
+    266: ("Autumn Equinox", "orange"),
+    355: ("Winter Solstice", "blue"),
+    111: ("21 Apr-Aug", "purple"),
+    52: ("21 Feb-Oct", "brown"),
+    21: ("21 Jan-Nov", "pink"),
+    141: ("21 May-Jul", "olive"),
+}
 
 # Estilos CSS Profesionales, Modernos y Barra Superior Fija
 st.markdown("""
@@ -143,6 +153,7 @@ if "lat_comp" not in st.session_state:
 # ---------------------------------------------------------
 # FUNCIONES
 # ---------------------------------------------------------
+@st.cache_data(ttl=3600, show_spinner=False)
 def obtener_coordenadas(nombre):
     url = f"https://geocoding-api.open-meteo.com/v1/search?name={nombre}&count=1&language=es&format=json"
     try:
@@ -609,24 +620,21 @@ with tab2:
     # 2. Generar datos para las 24 horas
     analemas = []
     steps = []
-    for h in range(0, 24):
-        df_h = generar_analema(st.session_state.lat, st.session_state.lon, year, h).copy()
+    for h in range(24):
+        df_h = generar_analema(st.session_state.lat, st.session_state.lon, year, h).reset_index(drop=True)
         df_h["hora"] = h
-        df_h["fecha"] = pd.to_datetime(f"{year}-01-01") + pd.to_timedelta(df_h.index, unit="D")
+        df_h["fecha"] = pd.to_datetime(df_h["fecha"])
         df_h["fecha_str"] = df_h["fecha"].dt.strftime("%d.%m.%Y")
         df_h["dia_del_ano"] = df_h.index
         analemas.append(df_h)
 
-        # Formatear la etiqueta de la hora como HH:00
-        hora_etiqueta = f"{h:02d}:00"
-        
         steps.append({
             "args": [[str(h)], {"frame": {"duration": 500, "redraw": True}, "mode": "immediate"}],
-            "label": hora_etiqueta,
-            "method": "animate"
+            "label": f"{h:02d}:00",
+            "method": "animate",
         })
-   
-    df_all = pd.concat(analemas)
+
+    df_all = pd.concat(analemas, ignore_index=True)
 
     # Preparar datos específicos del sol para cada hora
     df_sol_animado = df_all[df_all["dia_del_ano"] == dia_del_ano_actual - 1].copy()
@@ -2827,16 +2835,13 @@ with tab5:
     # 2. Generar datos para todas las ciudades y las 24 horas UTC
     analemas_tab5 = []
     nombres_con_offset = {}
-    
-    from timezonefinder import TimezoneFinder
-    tf = TimezoneFinder()
 
     minuto_actual = ahora_utc_tab5.minute
     hora_actual_int = ahora_utc_tab5.hour
 
     for ciudad in lista:
         lat2, lon2 = obtener_coordenadas(ciudad)
-        if lat2:
+        if lat2 is not None and lon2 is not None:
             tz_str = tf.timezone_at(lat=lat2, lng=lon2)
             if tz_str:
                 tz = pytz.timezone(tz_str)
